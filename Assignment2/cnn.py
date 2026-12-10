@@ -111,3 +111,26 @@ cm = tf.math.confusion_matrix(
     predictions=np.argmax(testPred, axis=1))
 
 print("Testing Confusion Matrix:\n", cm.numpy())
+
+
+# Testing Classes Individually with Boolean Masking
+
+yesMask = ttY[:,1] == 1
+noMask = ttY[:,0] == 1
+
+ttX_yes = tf.boolean_mask(ttX, yesMask)
+ttY_yes = ttY[yesMask]     # ttY is numpy, so normal indexing is fine
+
+ttX_no = tf.boolean_mask(ttX, noMask)
+ttY_no = ttY[noMask]     # ttY is numpy, so normal indexing is fine
+
+
+# Evaluate Testing Performance
+yes_loss, yes_auc, yes_acc = model.evaluate(ttX_yes, ttY_yes)
+
+print(f' YES CLASS: [Testing Loss: {yes_loss}\nTesting AUC: {yes_auc}\nTesting Accuracy: {yes_acc}]')
+
+# Evaluate Testing Performance
+no_loss, no_auc, no_acc = model.evaluate(ttX_no, ttY_no)
+
+print(f' NO CLASS: [Testing Loss: {no_loss}\nTesting AUC: {no_auc}\nTesting Accuracy: {no_acc}]')
