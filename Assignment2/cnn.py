@@ -15,7 +15,6 @@ imgSize = 224
 def gatherImages(basedir, classDict, imageSize=None, testRatio=0.2, valRatio=0.1):
     imagesX = []
     imagesY = []
-    # imagesC = [] # images class, yes or no!
 
     for classKey in classDict:
         dirName = os.path.join(basedir, classKey)
@@ -33,10 +32,10 @@ def gatherImages(basedir, classDict, imageSize=None, testRatio=0.2, valRatio=0.1
             imagesX.append(image)
             imagesY.append(classDict[classKey])
 
-    train_val_X, testX, train_val_Y, testY = train_test_split(imagesX, imagesY, test_size=testRatio)
-    trainX, valX, trainY, valY = train_test_split(train_val_X, train_val_Y, test_size=valRatio)
+    train_val_X, testX, train_val_Y, testY = train_test_split(imagesX, imagesY, test_size=testRatio, stratify=imagesY, random_state=43)
+    trainX, valX, trainY, valY = train_test_split(train_val_X, train_val_Y, test_size=valRatio, stratify=train_val_Y, random_state=43)
     return tf.convert_to_tensor(trainX), tf.convert_to_tensor(valX), tf.convert_to_tensor(testX), np.array(trainY, dtype="float32"), np.array(valY, dtype="float32"), np.array(testY, dtype="float32")
-    #return tf.convert_to_tensor(imagesX), np.array(imagesY, dtype="float32")
+    # return tf.convert_to_tensor(imagesX), np.array(imagesY, dtype="float32")
 
 
 # Load and Preprocess MRI Images
@@ -56,12 +55,14 @@ print('Build Network')
 model = models.Sequential() 
 
 # Convolutional / Pooling Stages
-model.add(layers.Conv2D(50, (3, 3), activation='relu', input_shape=(imgSize, imgSize, 1)))
+model.add(layers.Conv2D(20, (3, 3), activation='relu', input_shape=(imgSize, imgSize, 1)))
 model.add(layers.MaxPooling2D((2,2)))
-
+model.add(layers.Conv2D(20, (3, 3), activation='relu', input_shape=(imgSize, imgSize, 1)))
+model.add(layers.MaxPooling2D((2,2)))
 # Dense Layers
 model.add(layers.Flatten())
-model.add(layers.Dense(64, activation='relu'))
+model.add(layers.Dense(32, activation='relu'))
+model.add(layers.Dense(32, activation='relu'))
 model.add(layers.Dense(2, activation='softmax')) # two outputs.
 
 print(model.summary())
@@ -74,12 +75,39 @@ opt = tf.keras.optimizers.SGD(learning_rate=0.01)
 # Train The Model
 model.compile(optimizer=opt,
               loss=lossFunction,
-              metrics=['accuracy'])
+              metrics=['accuracy', 'AUC'])
 
 trainHistory = model.fit(trX, trY, epochs=10,
                     validation_data=(vlX, vlY))
 
 
-# Evaluate Performance
-model.evaluate(ttX, ttY)
 
+# Evaluate Training/Validation 'Fitness'
+
+trvlX = tf.concat([trX, vlX], axis=0)
+trvlY = tf.concat([trY, vlY], axis=0)
+
+fit_loss, fit_auc, fit_acc = model.evaluate(trvlX, trvlY)
+
+print(f'Training/Validation Loss: {fit_loss}\nTraining/Validation AUC: {fit_auc}\nTraining/Validation Accuracy: {fit_acc}')
+
+fitPred = model.predict(trvlX)
+
+cm = tf.math.confusion_matrix(
+    labels=np.argmax(trvlY, axis=1),
+    predictions=np.argmax(fitPred, axis=1))
+
+print("Training/Validation Confusion Matrix:\n", cm.numpy())
+
+# Evaluate Testing Performance
+test_loss, test_auc, test_acc = model.evaluate(ttX, ttY)
+
+print(f'Testing Loss: {test_loss}\nTesting AUC: {test_auc}\nTesting Accuracy: {test_acc}')
+
+testPred = model.predict(ttX)
+
+cm = tf.math.confusion_matrix(
+    labels=np.argmax(ttY, axis=1),
+    predictions=np.argmax(testPred, axis=1))
+
+print("Testing Confusion Matrix:\n", cm.numpy())
