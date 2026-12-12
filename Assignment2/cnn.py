@@ -13,6 +13,11 @@ PATH = '/data/csci460/BTD'
 imgSize = 224
 
 def gatherImages(basedir, classDict, imageSize=None, testRatio=0.2, valRatio=0.1):
+    # testRatio is the % of testing data from total
+    # valRatio is the % of test data from total, but SKLearn will take this from training, so we calculate actualValRatio
+    actualValRatio = valRatio / (1 - testRatio) # this converts it to a 'total' percentage.
+
+    print(f'Test %: {testRatio}, Validation %: {actualValRatio}')
     imagesX = []
     imagesY = []
 
@@ -33,16 +38,15 @@ def gatherImages(basedir, classDict, imageSize=None, testRatio=0.2, valRatio=0.1
             imagesY.append(classDict[classKey])
 
     train_val_X, testX, train_val_Y, testY = train_test_split(imagesX, imagesY, test_size=testRatio, stratify=imagesY, random_state=43)
-    trainX, valX, trainY, valY = train_test_split(train_val_X, train_val_Y, test_size=valRatio, stratify=train_val_Y, random_state=43)
+    trainX, valX, trainY, valY = train_test_split(train_val_X, train_val_Y, test_size=actualValRatio, stratify=train_val_Y, random_state=43)
     return tf.convert_to_tensor(trainX), tf.convert_to_tensor(valX), tf.convert_to_tensor(testX), np.array(trainY, dtype="float32"), np.array(valY, dtype="float32"), np.array(testY, dtype="float32")
     # return tf.convert_to_tensor(imagesX), np.array(imagesY, dtype="float32")
 
 
 # Load and Preprocess MRI Images
 print('Start File')
-trX, vlX, ttX, trY, vlY, ttY = gatherImages((PATH), {'yes':1,'no':0}, (224,224))
+trX, vlX, ttX, trY, vlY, ttY = gatherImages((PATH), {'yes':1,'no':0}, (imgSize,imgSize))
 
-# print(trX)
 
 # Convert Y's to categorical (one-hots) representaiion.
 trY = tf.keras.utils.to_categorical(trY)
@@ -55,19 +59,21 @@ print('Build Network')
 model = models.Sequential() 
 
 # Convolutional / Pooling Stages
+# Layer has 20 filters, each three x three. We use one channel since images are black and white.
 model.add(layers.Conv2D(20, (3, 3), activation='relu', input_shape=(imgSize, imgSize, 1)))
 model.add(layers.MaxPooling2D((2,2)))
 model.add(layers.Conv2D(20, (3, 3), activation='relu', input_shape=(imgSize, imgSize, 1)))
 model.add(layers.MaxPooling2D((2,2)))
 # Dense Layers
 model.add(layers.Flatten())
+# 2 Dense Layers of 32 chosen due to loss of converage with 1x64.
 model.add(layers.Dense(32, activation='relu'))
 model.add(layers.Dense(32, activation='relu'))
 model.add(layers.Dense(2, activation='softmax')) # two outputs.
 
 print(model.summary())
 
-
+# Define our loss function and optimizer, both take from ExampleCode.py
 lossFunction = tf.keras.losses.CategoricalCrossentropy()
 opt = tf.keras.optimizers.SGD(learning_rate=0.01)
 
@@ -75,28 +81,31 @@ opt = tf.keras.optimizers.SGD(learning_rate=0.01)
 # Train The Model
 model.compile(optimizer=opt,
               loss=lossFunction,
-              metrics=['accuracy', 'AUC'])
+              metrics=['accuracy', 'AUC']) # use AUC as well as accuracy for metrics, to see how well the model is fitting ROC.
 
-trainHistory = model.fit(trX, trY, epochs=10,
-                    validation_data=(vlX, vlY))
+# Gather our training history of the model.
+# We only run 10 epochs since we reach good metrics with it.
+trainHistory = model.fit(trX, trY, epochs=15,
+                    validation_data=(vlX, vlY)) 
 
 
 
 # Evaluate Training/Validation 'Fitness'
 
-trvlX = tf.concat([trX, vlX], axis=0)
+trvlX = tf.concat([trX, vlX], axis=0) # combine test and validation data for fitness tests.
 trvlY = tf.concat([trY, vlY], axis=0)
 
-fit_loss, fit_auc, fit_acc = model.evaluate(trvlX, trvlY)
+fit_loss, fit_auc, fit_acc = model.evaluate(trvlX, trvlY) # evaluate it and...
 
+# Print it
 print(f'Training/Validation Loss: {fit_loss}\nTraining/Validation AUC: {fit_auc}\nTraining/Validation Accuracy: {fit_acc}')
 
 fitPred = model.predict(trvlX)
-
+ 
+# create a confusion matrix of (TP, FP, TN, FN)
 cm = tf.math.confusion_matrix(
     labels=np.argmax(trvlY, axis=1),
     predictions=np.argmax(fitPred, axis=1))
-
 print("Training/Validation Confusion Matrix:\n", cm.numpy())
 
 # Evaluate Testing Performance
@@ -119,10 +128,10 @@ yesMask = ttY[:,1] == 1
 noMask = ttY[:,0] == 1
 
 ttX_yes = tf.boolean_mask(ttX, yesMask)
-ttY_yes = ttY[yesMask]     # ttY is numpy, so normal indexing is fine
+ttY_yes = ttY[yesMask]     
 
 ttX_no = tf.boolean_mask(ttX, noMask)
-ttY_no = ttY[noMask]     # ttY is numpy, so normal indexing is fine
+ttY_no = ttY[noMask]    
 
 
 # Evaluate Testing Performance
