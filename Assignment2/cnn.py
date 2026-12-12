@@ -84,7 +84,7 @@ model.compile(optimizer=opt,
               metrics=['accuracy', 'AUC']) # use AUC as well as accuracy for metrics, to see how well the model is fitting ROC.
 
 # Gather our training history of the model.
-# We only run 10 epochs since we reach good metrics with it.
+# We only run 15 epochs since we reach good metrics with it.
 trainHistory = model.fit(trX, trY, epochs=15,
                     validation_data=(vlX, vlY)) 
 
@@ -105,7 +105,7 @@ fitPred = model.predict(trvlX)
 # create a confusion matrix of (TP, FP, TN, FN)
 cm = tf.math.confusion_matrix(
     labels=np.argmax(trvlY, axis=1),
-    predictions=np.argmax(fitPred, axis=1))
+    predictions=np.argmax(fitPred, axis=1)) #takes the highest value in the predicted probabilty. so [0.7, 0.3] -> [1,0]
 print("Training/Validation Confusion Matrix:\n", cm.numpy())
 
 # Evaluate Testing Performance
@@ -133,6 +133,17 @@ ttY_yes = ttY[yesMask]
 ttX_no = tf.boolean_mask(ttX, noMask)
 ttY_no = ttY[noMask]    
 
+yes2Mask = trvlY[:,1] == 1
+no2Mask = trvlY[:,0] == 1
+
+trvlX_yes = tf.boolean_mask(trvlX, yes2Mask)
+trvlY_yes = trvlY[yes2Mask]     
+
+trvlX_no = tf.boolean_mask(trvlX, no2Mask)
+trvlY_no = trvlY[no2Mask]    
+
+
+
 
 # Evaluate Testing Performance
 yes_loss, yes_auc, yes_acc = model.evaluate(ttX_yes, ttY_yes)
@@ -143,3 +154,14 @@ print(f' YES CLASS: [Testing Loss: {yes_loss}\nTesting AUC: {yes_auc}\nTesting A
 no_loss, no_auc, no_acc = model.evaluate(ttX_no, ttY_no)
 
 print(f' NO CLASS: [Testing Loss: {no_loss}\nTesting AUC: {no_auc}\nTesting Accuracy: {no_acc}]')
+
+
+# Evaluate Validation/Training Performance
+yes2_loss, yes2_auc, yes2_acc = model.evaluate(trvlX_yes, trvlY_yes)
+
+print(f' YES CLASS TV: [ Loss: {yes2_loss}\n AUC: {yes2_auc}\n Accuracy: {yes2_acc}]')
+
+# Evaluate Testing Performance
+no2_loss, no2_auc, no2_acc = model.evaluate(trvlX_no, trvlY_no)
+
+print(f' NO CLASS TV:  Loss: {no2_loss}\n AUC: {no2_auc}\n Accuracy: {no2_acc}]')
